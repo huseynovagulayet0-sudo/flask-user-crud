@@ -28,6 +28,11 @@ def user_to_dict(user):
     }
 
 
+def valid_age(data):
+    age = data.get("age")
+    return age is None or (type(age) is int and age > 0)
+
+
 @app.route("/users", methods=["POST"])
 def create_user():
     data = request.get_json(silent=True) or {}
@@ -37,6 +42,9 @@ def create_user():
 
     if not name or not email:
         return jsonify({"error": "Name and email are required"}), 400
+
+    if not valid_age(data):
+        return jsonify({"error": "Age must be a positive integer"}), 400
 
     if User.query.filter_by(email=email).first():
         return jsonify({"error": "Email already exists"}), 409
@@ -68,6 +76,69 @@ def get_user(user_id):
         return jsonify({"error": "User not found"}), 404
 
     return jsonify(user_to_dict(user)), 200
+
+
+@app.route("/users/<int:user_id>", methods=["PUT"])
+def update_user(user_id):
+    user = db.session.get(User, user_id)
+
+    if user is None:
+        return jsonify({"error": "User not found"}), 404
+
+    data = request.get_json(silent=True) or {}
+
+    name = data.get("name")
+    email = data.get("email")
+
+    if not name or not email:
+        return jsonify({"error": "Name and email are required"}), 400
+
+    if not valid_age(data):
+        return jsonify({"error": "Age must be a positive integer"}), 400
+
+    existing = User.query.filter_by(email=email).first()
+
+    if existing and existing.id != user_id:
+        return jsonify({"error": "Email already exists"}), 409
+
+    user.name = name
+    user.email = email
+
+    if "age" in data:
+        user.age = data["age"]
+
+    if "role" in data:
+        user.role = data["role"]
+
+    db.session.commit()
+
+    return jsonify({
+        "message": "User updated successfully",
+        "user": user_to_dict(user)
+    }), 200
+
+
+@app.route("/users/<int:user_id>", methods=["DELETE"])
+def delete_user(user_id):
+    user = db.session.get(User, user_id)
+
+    if user is None:
+        return jsonify({"error": "User not found"}), 404
+
+    db.session.delete(user)
+    db.session.commit()
+
+    return jsonify({"message": "User deleted successfully"}), 200
+
+
+@app.errorhandler(404)
+def not_found(error):
+    return jsonify({"error": "Resource not found"}), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+    return jsonify({"error": "Method not allowed"}), 405
 
 
 with app.app_context():
